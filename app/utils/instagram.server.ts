@@ -74,10 +74,18 @@ async function getTokenCandidates() {
   ]
 }
 
+// No token yet (Meta has not issued one) means the feed is switched off, not
+// broken: callers stay quiet about it. It starts by itself once a token is set.
+export class NoInstagramTokenError extends Error {
+  constructor() {
+    super('No Instagram access token configured')
+  }
+}
+
 // Tries the tokens in order; only a rejected token moves on to the next one
 async function withToken<T>(fn: (token: string) => Promise<T>) {
   const tokens = await getTokenCandidates()
-  if (!tokens.length) throw new Error('No Instagram access token configured')
+  if (!tokens.length) throw new NoInstagramTokenError()
   let lastError: unknown
   for (const token of tokens) {
     try {
@@ -116,7 +124,7 @@ export async function loadInstagram(): Promise<InstaPost[]> {
   try {
     return await Promise.race([fetchFeed(), timeout(FEED_TIMEOUT_MS)])
   } catch (error) {
-    if (process.env.INSTAGRAM_ACCESS_TOKEN || getConnection()) {
+    if (!(error instanceof NoInstagramTokenError)) {
       console.error(`Instagram feed failed: ${(error as Error).message}`)
     }
     return []
